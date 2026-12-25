@@ -38,6 +38,7 @@ export async function render({ main, app, route, params }) {
   const clinician = route === "calculators";
   app.setTitle(clinician ? "Calculators" : "Health tools");
   const all = await app.api.calculators();
+  app.api.warm();
   const calculators = all.filter((c) => (clinician ? c.audience === "clinician" : c.audience === "patient"));
 
   mount(main, html`

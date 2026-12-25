@@ -43,6 +43,7 @@ export async function render({ main, app }) {
   const clinician = app.role === "clinician";
   app.setTitle(clinician ? "Symptom triage" : "Check symptoms");
   const catalog = await app.api.symptoms();
+  app.api.warm();
   const selected = new Set();
   let severity = "moderate";
 
