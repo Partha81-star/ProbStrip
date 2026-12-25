@@ -24,12 +24,14 @@ export async function render({ main, app }) {
         </div>
         <h3>Your privacy</h3>
         <ul class="plain">
-          <li>Images are analysed in memory and are not saved on the server.</li>
+          <li>${health?.engine === "browser"
+            ? "Images are analysed on this device. They're never uploaded."
+            : "Images are analysed in memory and are not saved on the server."}</li>
           <li>Reports are stored only in this browser. Clearing browser data removes them.</li>
           <li>${health?.explanations === "language-model"
             ? "Plain-language wording is generated from the model's text output only. Images and identifiers are never sent."
             : "Plain-language explanations are written by built-in templates; nothing is sent to other services."}</li>
-          <li>Remove names, dates of birth, and ID numbers from images before uploading.</li>
+          <li>Remove names, dates of birth, and ID numbers from images before analysing them.</li>
         </ul>
         <div class="btn-row" style="margin-top:18px">
           <button class="btn btn-danger" type="button" id="wipe">Delete all reports from this browser</button>
@@ -44,7 +46,9 @@ export async function render({ main, app }) {
             ${m.metrics.length ? html`<p class="small" style="margin-top:6px"><strong>Measured:</strong> ${m.metrics.map((x) => `${x.name} ${x.value} (${x.source})`).join("; ")}.</p>` : html`<p class="small muted" style="margin-top:6px">No external validation metrics are available.</p>`}
             <ul class="plain small" style="margin-top:6px">${m.limits.map((l) => html`<li>${l}</li>`)}</ul>
           </section>`)}
-        ${health ? html`<p class="muted small" style="margin-top:14px">Server version ${health.version}, running on ${health.device.toUpperCase()}.</p>` : ""}
+        ${health ? html`<p class="muted small" style="margin-top:14px">${health.engine === "browser"
+          ? `Version ${health.version}, running in this browser.`
+          : `Server version ${health.version}, running on ${health.device.toUpperCase()}.`}</p>` : ""}
       </div>
     </div>
   `);

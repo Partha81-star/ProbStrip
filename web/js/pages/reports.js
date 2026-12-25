@@ -7,7 +7,7 @@ export async function render({ main, app }) {
   mount(main, html`
     <header class="page-head">
       <h1>My reports</h1>
-      <p>Reports are saved only in this browser on this device. Nothing is kept on ProbStrip's server.</p>
+      <p>Reports are saved only in this browser on this device. Nothing is kept anywhere else.</p>
     </header>
     ${records.length ? html`
       <div class="toolbar">
