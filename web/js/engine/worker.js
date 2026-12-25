@@ -3,9 +3,11 @@
 // and calculator code as the server; ONNX Runtime Web runs the neural networks.
 // Everything happens on this device: images are never uploaded.
 
-const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
-const ORT_URL = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 const SITE = new URL("../../", import.meta.url);
+// The build copies both runtimes into the site (tools/browser_runtime.json pins them),
+// so nothing loads from another server.
+const PYODIDE_URL = new URL("vendor/pyodide/", SITE).href;
+const ORT_URL = new URL("vendor/onnxruntime/", SITE).href;
 
 const MODEL_LABELS = { retina: "retinal vessel model", chest: "chest X-ray model", bone: "fracture model" };
 // Models are kept in Cache Storage, keyed by version, so each downloads once.
