@@ -11,6 +11,7 @@ import numpy as np
 
 from clinical.blood_cell_detection import detect_blood_cells
 from clinical.breast_ultrasound import detect_breast_ultrasound
+from clinical.care_guidance import guidance_for
 from clinical.chest_detection import detect_pneumonia
 from clinical.fracture_detection import detect_fractures
 from clinical.general_reporting import make_general_report_payload
@@ -260,6 +261,7 @@ def analyze(image_bytes: bytes, modality_id: str, options: dict | None = None) -
         "measures": result["measures"],
         "outcome": result.get("outcome"),
         "priority": priority_for(finding, result["quality_status"]),
+        "guidance": guidance_for(modality_id, finding),
         "images": result["images"],
         "payload": payload,
         "image_fingerprint": fingerprint,

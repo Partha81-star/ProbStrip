@@ -169,6 +169,39 @@ def test_pdf_rejects_non_data_url_images(client):
     assert response.status_code == 422
 
 
+def test_scan_results_include_follow_up_guidance(client):
+    body = _post(client, _png(_skin_image()), "skin").json()
+
+    assert len(body["guidance"]["questions"]) == 3
+    assert body["guidance"]["seek_care_now_if"].startswith("Get urgent care")
+
+
+def test_symptom_endpoints(client):
+    catalog = client.get("/api/symptoms").json()
+    assessed = client.post(
+        "/api/symptoms/assess",
+        json={"symptoms": ["fever", "cough_phlegm", "shortness_breath"], "age": 40},
+    )
+    rejected = client.post("/api/symptoms/assess", json={"symptoms": []})
+
+    assert catalog["groups"]
+    assert assessed.status_code == 200
+    assert assessed.json()["conditions"][0]["id"] == "pneumonia"
+    assert rejected.status_code == 422
+
+
+def test_calculator_endpoints(client):
+    catalog = client.get("/api/calculators").json()
+    result = client.post("/api/calculators/bmi", json={"inputs": {"weight_kg": 70, "height_cm": 175}})
+    invalid = client.post("/api/calculators/bmi", json={"inputs": {"weight_kg": 70}})
+    unknown = client.post("/api/calculators/astrology", json={"inputs": {}})
+
+    assert any(entry["id"] == "news2" for entry in catalog)
+    assert result.json()["score"] == 22.9
+    assert invalid.status_code == 422
+    assert unknown.status_code == 404
+
+
 def test_unknown_api_route_returns_json_404(client):
     response = client.get("/api/does-not-exist")
 

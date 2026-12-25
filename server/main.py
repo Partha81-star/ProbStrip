@@ -19,6 +19,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from clinical.pdf_reporting import general_report_as_pdf, retinal_report_as_pdf
+from clinical.risk_calculators import CalculatorError, calculator_catalog, run_calculator
+from clinical.symptom_checker import SymptomInputError, assess_symptoms, symptom_catalog
 from server import models
 from server.catalog import MODALITY_CATALOG
 from server.imaging import MAX_UPLOAD_BYTES, ImageError, from_data_url
@@ -123,6 +125,49 @@ def report_pdf(request: ReportRequest):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}.pdf"'},
     )
+
+
+class SymptomRequest(BaseModel):
+    symptoms: list[str] = Field(default_factory=list, max_length=40)
+    age: float | None = Field(default=None, ge=0, le=120)
+    severity: Literal["mild", "moderate", "severe"] = "moderate"
+    duration_days: float | None = Field(default=None, ge=0, le=3650)
+
+
+@app.get("/api/symptoms")
+def symptoms():
+    return symptom_catalog()
+
+
+@app.post("/api/symptoms/assess")
+def symptoms_assess(request: SymptomRequest):
+    try:
+        return assess_symptoms(
+            request.symptoms,
+            age=request.age,
+            severity=request.severity,
+            duration_days=request.duration_days,
+        )
+    except SymptomInputError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class CalculatorRequest(BaseModel):
+    inputs: dict = Field(default_factory=dict)
+
+
+@app.get("/api/calculators")
+def calculators():
+    return calculator_catalog()
+
+
+@app.post("/api/calculators/{calculator_id}")
+def calculate(calculator_id: str, request: CalculatorRequest):
+    try:
+        return run_calculator(calculator_id, request.inputs)
+    except CalculatorError as exc:
+        status = 404 if str(exc).startswith("Unknown calculator") else 422
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
 
 
 @app.exception_handler(404)
