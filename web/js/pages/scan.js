@@ -183,10 +183,10 @@ export async function render({ main, params, app }) {
   }
 
   // On-device analysis downloads the engine and the workflow's model once. Start
-  // when someone has chosen both a workflow and an image, so it's ready sooner.
+  // as soon as the workflow is chosen, while the person finds their image.
   function prepare() {
     const id = state.modality;
-    if (!onDevice || !id || !state.file || state.prepared.has(id)) return;
+    if (!onDevice || !id || state.prepared.has(id)) return;
     state.prepared.add(id);
     // Download progress shows even mid-analysis: the analysis waits on the same download.
     app.api.prepare(id, setStatus)
@@ -328,6 +328,7 @@ export async function render({ main, params, app }) {
   });
 
   if (state.modality) selectModality(state.modality);
+  else if (onDevice) app.api.warm(); // the engine itself is the same for every workflow
   return () => {
     state.controller?.abort();
     if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
