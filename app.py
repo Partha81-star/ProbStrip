@@ -237,7 +237,9 @@ def load_fracture_model(checkpoint_path):
         raise FileNotFoundError(
             "The fracture detection checkpoint is missing. Reinstall the model files."
         )
-    os.environ.setdefault("YOLO_CONFIG_DIR", str(APP_ROOT / ".ultralytics"))
+    config_dir = Path(os.environ.setdefault("YOLO_CONFIG_DIR", str(APP_ROOT / ".ultralytics")))
+    config_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("YOLO_OFFLINE", "true")
     from ultralytics import YOLO
 
     return YOLO(str(path))
