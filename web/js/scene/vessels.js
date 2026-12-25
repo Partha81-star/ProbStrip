@@ -247,7 +247,9 @@ export function createVesselScene(canvas, { reducedMotion = false } = {}) {
 
   function applyLayout() {
     const narrow = camera.aspect < 0.9;
-    if (mode === "hero") {
+    // A software renderer takes ~200 ms per frame, so its single still frame keeps
+    // the hero composition everywhere; CSS dims it behind the other pages.
+    if (mode === "hero" || stillOnly) {
       Object.assign(layoutTarget, narrow ? { x: 0, y: 2.4, z: -2, scale: 0.85 } : { x: 3.4, y: 0, z: 0, scale: 1 });
       targetTimeScale = 1;
     } else {
@@ -339,9 +341,13 @@ export function createVesselScene(canvas, { reducedMotion = false } = {}) {
   render(0.016);
   start();
 
+  // Both setters redraw a paused scene, which costs a full frame, so they do nothing
+  // when nothing changes.
   return {
     setMode(next) {
+      if (next === mode) return;
       mode = next;
+      if (stillOnly) return;
       applyLayout();
       if (paused) {
         Object.assign(layout, layoutTarget);
@@ -350,7 +356,9 @@ export function createVesselScene(canvas, { reducedMotion = false } = {}) {
     },
     stillOnly,
     setPaused(value) {
-      paused = value || stillOnly;
+      const next = value || stillOnly;
+      if (next === paused) return;
+      paused = next;
       if (paused) { stop(); render(0); } else start();
     },
   };
