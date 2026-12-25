@@ -4,8 +4,16 @@ import cv2
 import numpy as np
 
 
-def detect_fractures(image, model, confidence_threshold=0.25):
-    """Run FracAtlas localization and return report-ready detections."""
+def fracture_detection(xyxy, confidence):
+    """One report-ready detection: box corners in pixels and a 0-1 confidence."""
+    return {
+        "box": [round(float(value), 1) for value in xyxy],
+        "confidence": round(float(confidence), 4),
+    }
+
+
+def fracture_detections(image, model, confidence_threshold=0.25):
+    """Run the Ultralytics FracAtlas model and return report-ready detections."""
     if image is None or image.ndim != 3:
         raise ValueError("A color X-ray image is required for fracture detection.")
 
@@ -23,13 +31,17 @@ def detect_fractures(image, model, confidence_threshold=0.25):
         coordinates = boxes.xyxy.detach().cpu().numpy()
         confidences = boxes.conf.detach().cpu().numpy()
         for xyxy, confidence in zip(coordinates, confidences):
-            detections.append(
-                {
-                    "box": [round(float(value), 1) for value in xyxy],
-                    "confidence": round(float(confidence), 4),
-                }
-            )
+            detections.append(fracture_detection(xyxy, confidence))
+    return detections
 
+
+def detect_fractures(image, model, confidence_threshold=0.25):
+    """Run FracAtlas localization and return report-ready detections."""
+    return fracture_report(image, fracture_detections(image, model, confidence_threshold))
+
+
+def fracture_report(image, detections):
+    """Draw detections on the X-ray and describe them for the report."""
     overlay = image.copy()
     for index, detection in enumerate(detections, start=1):
         x1, y1, x2, y2 = (int(value) for value in detection["box"])
