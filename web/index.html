@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en" data-role="patient">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ProbStrip | Medical image screening</title>
+  <meta name="description" content="Screen retinal photos, X-rays, ultrasounds, skin photos, and blood smears. ProbStrip marks where the software is unsure and writes a report to take to your doctor.">
+  <meta name="theme-color" content="#0B1E2D">
+  <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three.module.min.js" } }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="ProbStrip home">
+      <img src="/img/mark.svg" alt="" width="30" height="30">
+      <span>ProbStrip</span>
+    </a>
+    <nav class="primary-nav" aria-label="Main">
+      <ul id="nav-links"></ul>
+    </nav>
+    <div class="topbar-tools">
+      <div class="role-switch" role="radiogroup" aria-label="Who is using ProbStrip">
+        <button type="button" role="radio" data-role-choice="patient" aria-checked="true">Patient</button>
+        <button type="button" role="radio" data-role-choice="clinician" aria-checked="false">Clinician</button>
+      </div>
+      <button type="button" class="icon-btn" id="motion-toggle" aria-pressed="false" title="Pause background animation">
+        <span class="visually-hidden">Pause background animation</span>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="i-pause" d="M8 5h3v14H8zM13 5h3v14h-3z"/><path class="i-play" d="M8 5l11 7-11 7z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <div class="boot">Loading ProbStrip…</div>
+  </main>
+
+  <nav class="tabbar" aria-label="Main">
+    <ul id="tab-links"></ul>
+  </nav>
+
+  <footer class="site-footer">
+    <p>ProbStrip is a research and education tool. It does not diagnose disease or prescribe treatment. In an emergency, call your local emergency number.</p>
+  </footer>
+
+  <div class="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <noscript><p class="noscript">ProbStrip needs JavaScript to analyse images in your browser session.</p></noscript>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
