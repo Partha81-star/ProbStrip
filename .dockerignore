@@ -1,0 +1,24 @@
+# Keep the image to what the web service needs.
+.git
+.github
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ultralytics
+.streamlit
+output
+data/raw
+data/processed
+docs
+test_results
+tests
+training
+calibration
+*.md
+!README.md
+app.py
+packages.txt
+Dockerfile
+.dockerignore
