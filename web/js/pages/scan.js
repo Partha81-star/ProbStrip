@@ -58,7 +58,7 @@ function syntheticSample(kind) {
 
 async function sampleFile(kind) {
   if (kind === "retina") {
-    const response = await fetch("/samples/retina-sample.png");
+    const response = await fetch("samples/retina-sample.png");
     return new File([await response.blob()], "retina-sample.png", { type: "image/png" });
   }
   return syntheticSample(kind);

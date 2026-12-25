@@ -4,21 +4,21 @@
 
 @font-face {
   font-family: "Atkinson Hyperlegible Next";
-  src: url("/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2-variations"),
-       url("/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
+  src: url("../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2-variations"),
+       url("../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2");
   font-weight: 200 800;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Barlow Semi Condensed";
-  src: url("/fonts/barlow-semi-condensed-latin-500-normal.woff2") format("woff2");
+  src: url("../fonts/barlow-semi-condensed-latin-500-normal.woff2") format("woff2");
   font-weight: 500;
   font-display: swap;
 }
 @font-face {
   font-family: "Barlow Semi Condensed";
-  src: url("/fonts/barlow-semi-condensed-latin-600-normal.woff2") format("woff2");
+  src: url("../fonts/barlow-semi-condensed-latin-600-normal.woff2") format("woff2");
   font-weight: 600;
   font-display: swap;
 }

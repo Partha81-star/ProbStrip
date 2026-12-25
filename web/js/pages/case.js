@@ -165,7 +165,7 @@ export async function render({ main, params, app }) {
 
       <article class="sheet" aria-labelledby="finding-title">
         <header class="sheet-head">
-          <div class="letterhead"><img src="/img/mark.svg" alt="" width="26" height="26">ProbStrip screening report</div>
+          <div class="letterhead"><img src="img/mark.svg" alt="" width="26" height="26">ProbStrip screening report</div>
           <div class="sheet-meta">Reference <span class="nowrap">${record.case_id}</span><br>${formatDate(record.created_at)}<br>${record.modality.label}</div>
         </header>
         <div class="finding-head">${riskChip(finding.risk_level)}${clinician && record.priority ? html`<span class="chip chip-neutral">${record.priority.label}</span>` : ""}</div>
