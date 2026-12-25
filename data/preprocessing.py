@@ -1,6 +1,5 @@
 import cv2
 import numpy as np
-import torch
 
 
 class CLAHEPreprocessor:
@@ -51,7 +50,7 @@ class MedicalImagePreprocessor:
         self.clahe = CLAHEPreprocessor(clip_limit=clip_limit)
         self.normalizer = IntensityNormalizer(mode=norm_mode)
 
-    def process(self, image):
+    def _normalized(self, image):
         if self.use_clahe:
             if image.dtype != np.uint8:
                 img_uint8 = (
@@ -64,12 +63,21 @@ class MedicalImagePreprocessor:
             image = self.clahe.apply(img_uint8)
 
         normalized = self.normalizer.normalize(image)
+        return normalized
 
+    def process_array(self, image):
+        """Preprocess to a float32 array in channel-first layout, without PyTorch.
+
+        The in-browser engine uses this; ``process`` wraps the same result as a tensor.
+        """
+        normalized = self._normalized(image)
         if normalized.ndim == 2:
-            tensor = torch.from_numpy(normalized).unsqueeze(0).float()
-        elif normalized.ndim == 3:
-            tensor = torch.from_numpy(normalized).permute(2, 0, 1).float()
-        else:
-            tensor = torch.from_numpy(normalized).float()
+            return normalized[np.newaxis].astype(np.float32)
+        if normalized.ndim == 3:
+            return np.transpose(normalized, (2, 0, 1)).astype(np.float32)
+        return normalized.astype(np.float32)
 
-        return tensor
+    def process(self, image):
+        import torch
+
+        return torch.from_numpy(np.ascontiguousarray(self.process_array(image))).float()
