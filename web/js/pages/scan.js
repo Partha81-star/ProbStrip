@@ -291,6 +291,7 @@ export async function render({ main, params, app }) {
 
   analyzeBtn.addEventListener("click", async () => {
     state.busy = true;
+    app.setBusy(true);
     updateReady();
     state.controller = new AbortController();
     $("#cancel-btn", main).hidden = false;
@@ -319,6 +320,7 @@ export async function render({ main, params, app }) {
     } finally {
       timers.forEach(clearTimeout);
       state.busy = false;
+      app.setBusy(false);
       $("#cancel-btn", main)?.setAttribute("hidden", "");
       $("#viewer", main)?.classList.remove("scanning");
       if (analyzeBtn.isConnected) updateReady();

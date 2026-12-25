@@ -47,6 +47,7 @@ const state = {
   role: localStorage.getItem("probstrip.role") === "clinician" ? "clinician" : "patient",
   motionOff: localStorage.getItem("probstrip.motion") === "off" || prefersReducedMotion(),
   scene: null,
+  busy: false,
   cleanup: null,
   renderToken: 0,
   firstRender: true,
@@ -96,6 +97,12 @@ export const app = {
   setTitle(title) {
     document.title = title ? `${title} | ProbStrip` : "ProbStrip | Medical image screening";
   },
+  // The background animation holds still during an analysis, leaving the graphics
+  // chip and the CPU to the models.
+  setBusy(busy) {
+    state.busy = busy;
+    applyScenePause();
+  },
 };
 
 async function route() {
@@ -141,7 +148,11 @@ function setMotion(off) {
   const label = off ? "Play background animation" : "Pause background animation";
   button.title = label;
   button.querySelector(".visually-hidden").textContent = label;
-  state.scene?.setPaused(off);
+  applyScenePause();
+}
+
+function applyScenePause() {
+  state.scene?.setPaused(state.motionOff || state.busy);
 }
 
 async function startScene() {
@@ -152,7 +163,7 @@ async function startScene() {
     console.warn("3D scene unavailable", error);
     state.scene = null;
   }
-  if (state.scene) state.scene.setPaused(state.motionOff);
+  applyScenePause();
   // Without a GPU the scene is a still image, so the pause button has nothing to do.
   if (state.scene?.stillOnly) $("#motion-toggle").hidden = true;
   setSceneMode(parseHash().name);
