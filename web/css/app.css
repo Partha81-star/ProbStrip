@@ -378,8 +378,9 @@ button.tile { font: inherit; }
 
 /* scan sweep shown while analysing */
 .scanning .viewer-stage::after {
-  content: ""; position: absolute; left: 0; right: 0; height: 28%; top: -28%; z-index: 2;
+  content: ""; position: absolute; left: 0; right: 0; height: 28%; top: 0; z-index: 2;
   background: linear-gradient(180deg, transparent, rgba(63, 208, 201, .22) 70%, rgba(63, 208, 201, .9) 98%, transparent);
+  transform: translateY(-100%);
   animation: sweep 1.6s cubic-bezier(.45, 0, .55, 1) infinite;
 }
 .scanning .viewer-stage::before {
@@ -388,7 +389,9 @@ button.tile { font: inherit; }
                     linear-gradient(90deg, rgba(63, 208, 201, .25) 1px, transparent 1px);
   background-size: 32px 32px;
 }
-@keyframes sweep { to { top: 100%; } }
+/* Moved with transform so the browser animates it without relayout; the band is
+   28% of the stage, so 357% of its own height carries it past the bottom. */
+@keyframes sweep { to { transform: translateY(357%); } }
 
 /* ---------------------------------------------------------- scan flow */
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 28px; align-items: start; }
@@ -596,7 +599,7 @@ details.advanced[open] summary { margin-bottom: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-  .scanning .viewer-stage::after { top: 40%; animation: none; }
+  .scanning .viewer-stage::after { transform: translateY(143%); animation: none; }
 }
 
 @media print {
