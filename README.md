@@ -28,7 +28,7 @@ Around the scans:
 
 Case history stays in the browser (IndexedDB). The live app runs the same
 Python code and models in the browser: Pyodide runs the Python, and ONNX Runtime
-Web runs the networks. With the optional FastAPI server, the server analyses
+Web runs the networks. The site serves both itself, with no outside CDN. With the optional FastAPI server, the server analyses
 images but keeps none of them.
 
 ## Model scope
@@ -136,6 +136,7 @@ web/                                Browser client (pages, 3D scenes, styles, fo
 web/js/engine/                      In-browser engine: Pyodide and ONNX Runtime Web in a worker
 tools/build_static.py               Builds the static edition into site/
 tools/export_onnx.py                Exports the networks to ONNX and checks them against PyTorch
+tools/fetch_browser_runtime.py      Fetches and pins the in-browser runtime (Pyodide, ONNX Runtime Web)
 clinical/symptom_checker.py         Symptom triage and red flags
 clinical/risk_calculators.py        BMI, FINDRISC, NEWS2, CURB-65, qSOFA, CHA2DS2-VA, eGFR
 clinical/care_guidance.py           Next steps and questions per workflow

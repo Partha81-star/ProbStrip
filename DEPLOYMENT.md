@@ -5,7 +5,8 @@ ProbStrip can be deployed in two ways, and both run the same Python code and mod
 - **Static edition (live at <https://partha81-star.github.io/ProbStrip/>).**
   Everything runs in the visitor's browser. ProbStrip's Python runs in
   [Pyodide](https://pyodide.org) (Python compiled to WebAssembly), and the three
-  neural networks run in [ONNX Runtime Web](https://onnxruntime.ai). It needs no
+  neural networks run in [ONNX Runtime Web](https://onnxruntime.ai). The site
+  serves both runtimes itself, so it depends on no outside CDN. It needs no
   server, so any static host can serve it for free, and images never leave the
   device.
 - **Server edition.** A Docker image in which FastAPI serves the API and the
@@ -29,16 +30,24 @@ What the build does:
 - copies `web/`;
 - packages the Python that analysis needs into `site/py/probstrip.zip`, which
   leaves out the training code and PyTorch;
-- downloads the ReportLab wheel for PDFs;
+- copies the pinned runtime into `site/vendor/pyodide/`,
+  `site/vendor/onnxruntime/`, and `site/py/`: Pyodide, ONNX Runtime Web, and
+  ReportLab for PDFs, with their license files;
 - pre-renders the workflow, symptom, and calculator catalogs to `site/data/`;
 - switches the page's `probstrip-engine` meta tag to `browser`.
 
-**Models.** Committing the ONNX files (106 MB) to git would bloat every clone,
-and storing them in Git LFS would spend LFS bandwidth on every build. Instead
-they are assets of the GitHub release
-[`onnx-models-v1`](https://github.com/Partha81-star/ProbStrip/releases/tag/onnx-models-v1).
-`tools/onnx_models.json` pins each file by size and SHA-256, and the build
-refuses a file that doesn't match.
+**Models and runtime.** Committing these large files to git would bloat every
+clone, and storing them in Git LFS would spend LFS bandwidth on every build.
+Instead they are assets of two GitHub releases:
+
+- [`onnx-models-v1`](https://github.com/Partha81-star/ProbStrip/releases/tag/onnx-models-v1)
+  holds the three ONNX models (106 MB), pinned in `tools/onnx_models.json`.
+- [`browser-runtime-v1`](https://github.com/Partha81-star/ProbStrip/releases/tag/browser-runtime-v1)
+  holds Pyodide 314.0.8, ONNX Runtime Web 1.31.1, and ReportLab 4.5.1 (17 files),
+  pinned in `tools/browser_runtime.json`.
+
+Each pin records a file's size and SHA-256, and the build refuses a file that
+doesn't match.
 
 After retraining a model:
 
@@ -55,10 +64,22 @@ After retraining a model:
 4. Point `release` in `tools/onnx_models.json` at the new release.
 5. Commit and push.
 
+To upgrade the runtime:
+
+1. Change the versions at the top of `tools/fetch_browser_runtime.py`.
+2. Run it with the new release name. It downloads the files, checks each wheel
+   against the SHA-256 published in Pyodide's lock file or on PyPI, and
+   rewrites `tools/browser_runtime.json`.
+   ```bash
+   python tools/fetch_browser_runtime.py --release browser-runtime-v2
+   ```
+3. Upload the files with the `gh release create` command it prints.
+4. Build, test the site in a browser, then commit and push.
+
 **What visitors download.** The first visit downloads about 1 MB of app code
-and fonts. The first analysis downloads the Python runtime: Pyodide, NumPy,
-OpenCV, and ONNX Runtime, about 24 MB from the jsDelivr CDN. It also downloads that
-workflow's model: 55 MB for retina, 45 MB for bone, and 6 MB for chest. The
+and fonts. The first analysis downloads the runtime from the site: Pyodide,
+NumPy, OpenCV, and ONNX Runtime, about 25 MB compressed. The first PDF adds 2 MB
+for ReportLab. The first analysis also downloads that workflow's model: 55 MB for retina, 45 MB for bone, and 6 MB for chest. The
 browser keeps all of these, so later visits start in a few seconds. Skin, blood,
 and breast use classical image analysis and need no model. On a laptop, a chest
 or bone X-ray takes about 3 seconds. The retinal map takes 15–30 seconds,
