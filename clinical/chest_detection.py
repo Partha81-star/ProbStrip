@@ -2,28 +2,44 @@
 
 import cv2
 import numpy as np
-import torch
 
 
 PNEUMONIA_THRESHOLD = 0.29
 
 
-def detect_pneumonia(image, model, threshold=PNEUMONIA_THRESHOLD):
-    if image is None or image.ndim not in (2, 3):
-        raise ValueError("A readable chest X-ray image is required.")
+def _check_threshold(threshold):
     if not 0 < threshold < 1:
         raise ValueError("The pneumonia threshold must be between zero and one.")
 
+
+def pneumonia_input(image):
+    """The classifier input: a float32 (1, 1, 28, 28) grayscale array scaled to 0-1."""
+    if image is None or image.ndim not in (2, 3):
+        raise ValueError("A readable chest X-ray image is required.")
     gray = (
         cv2.cvtColor(image.astype(np.uint8), cv2.COLOR_RGB2GRAY)
         if image.ndim == 3
         else image.astype(np.uint8)
     )
     resized = cv2.resize(gray, (28, 28), interpolation=cv2.INTER_AREA)
-    tensor = torch.from_numpy(resized).float().div_(255.0).unsqueeze(0).unsqueeze(0)
-    with torch.no_grad():
-        score = float(torch.sigmoid(model(tensor).squeeze()).item())
+    return (resized.astype(np.float32) / np.float32(255.0))[np.newaxis, np.newaxis]
 
+
+def detect_pneumonia(image, model, threshold=PNEUMONIA_THRESHOLD):
+    """Score a chest X-ray with the PyTorch classifier."""
+    model_input = pneumonia_input(image)
+    _check_threshold(threshold)
+    import torch
+
+    with torch.no_grad():
+        score = float(torch.sigmoid(model(torch.from_numpy(model_input)).squeeze()).item())
+    return pneumonia_finding(score, threshold)
+
+
+def pneumonia_finding(score, threshold=PNEUMONIA_THRESHOLD):
+    """Describe a pneumonia probability (0-1) against the operating threshold."""
+    _check_threshold(threshold)
+    score = float(score)
     positive = score >= threshold
     score_percent = round(score * 100, 1)
     if positive:
