@@ -19,7 +19,7 @@ from clinical.analysis import (
 )
 from clinical.quality import assess_image_quality
 from data.preprocessing import MedicalImagePreprocessor
-from inference.mc_dropout_inference import StochasticInferenceEngine
+from inference.mc_summary import summarize_passes
 
 
 EMPTY_MEASURES = {
@@ -38,20 +38,32 @@ EMPTY_MEASURES = {
 }
 
 
-def run_retinal_analysis(
-    rgb_image: np.ndarray,
-    model,
-    *,
-    mc_samples: int = 10,
-    decision_threshold: float = 0.5,
-    uncertainty_threshold: float = 0.02,
-    device: str = "cpu",
-) -> dict:
-    """Run the quality gate and, when it passes, stochastic vessel segmentation."""
+def prepare_retinal(rgb_image: np.ndarray) -> dict:
+    """Resize, run the capture-quality gate, and build the model input.
+
+    ``model_input`` is a float32 (1, 1, H, W) array, or None when the image needs
+    retaking and no prediction should be made.
+    """
     display = resize_scan(rgb_image)
     quality = assess_image_quality(display)
+    model_input = None
+    if quality.status != "Retake recommended":
+        channel = model_input_channel(display)
+        model_input = MedicalImagePreprocessor(use_clahe=True, norm_mode="minmax").process_array(channel)
+        model_input = model_input[np.newaxis]
+    return {"display": display, "quality": quality, "model_input": model_input}
 
-    if quality.status == "Retake recommended":
+
+def finish_retinal(
+    prepared: dict,
+    passes,
+    *,
+    decision_threshold: float = 0.5,
+    uncertainty_threshold: float = 0.02,
+) -> dict:
+    """Turn stochastic passes, an (n, H, W) probability stack, into the case result."""
+    display, quality = prepared["display"], prepared["quality"]
+    if prepared["model_input"] is None or passes is None:
         return {
             "quality": quality,
             "outcome": review_outcome(quality.status, 100.0),
@@ -59,19 +71,7 @@ def run_retinal_analysis(
             "display": display,
             "prediction": None,
         }
-
-    channel = model_input_channel(display)
-    tensor = MedicalImagePreprocessor(use_clahe=True, norm_mode="minmax").process(channel)
-    engine = StochasticInferenceEngine(
-        model=model,
-        num_samples=mc_samples,
-        decision_threshold=decision_threshold,
-        uncertainty_threshold=uncertainty_threshold,
-        device=device,
-    )
-    result = engine.predict_stochastic(tensor)
-    mean_prediction = result["mean_prediction"].squeeze().cpu().numpy()
-    variance_map = result["variance_map"].squeeze().cpu().numpy()
+    mean_prediction, variance_map = summarize_passes(passes)
     binary, uncertain, overlay, heat = build_visuals(
         display, mean_prediction, variance_map, decision_threshold, uncertainty_threshold
     )
@@ -88,6 +88,40 @@ def run_retinal_analysis(
         "overlay": overlay,
         "heat": heat,
     }
+
+
+def torch_mc_passes(model, model_input: np.ndarray, samples: int, device: str = "cpu") -> np.ndarray:
+    """Run MC-dropout passes with a PyTorch model; returns an (n, H, W) array."""
+    import torch
+
+    from inference.mc_dropout_inference import StochasticInferenceEngine
+
+    engine = StochasticInferenceEngine(model=model, num_samples=samples, device=device)
+    result = engine.predict_stochastic(torch.from_numpy(np.ascontiguousarray(model_input)))
+    height, width = model_input.shape[-2:]
+    return result["stochastic_passes"].reshape(samples, height, width).cpu().numpy()
+
+
+def run_retinal_analysis(
+    rgb_image: np.ndarray,
+    model,
+    *,
+    mc_samples: int = 10,
+    decision_threshold: float = 0.5,
+    uncertainty_threshold: float = 0.02,
+    device: str = "cpu",
+) -> dict:
+    """Run the quality gate and, when it passes, stochastic vessel segmentation."""
+    prepared = prepare_retinal(rgb_image)
+    passes = None
+    if prepared["model_input"] is not None:
+        passes = torch_mc_passes(model, prepared["model_input"], mc_samples, device)
+    return finish_retinal(
+        prepared,
+        passes,
+        decision_threshold=decision_threshold,
+        uncertainty_threshold=uncertainty_threshold,
+    )
 
 
 def retinal_finding(case: dict) -> dict:
