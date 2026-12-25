@@ -102,7 +102,12 @@ def retinal_model():
 def fracture_model():
     def load():
         path = ensure_checkpoint(FRACTURE_CHECKPOINT)
-        os.environ.setdefault("YOLO_CONFIG_DIR", str(APP_ROOT / ".ultralytics"))
+        # Ultralytics writes settings under this folder; it must exist or the library
+        # falls back to creating one in the working directory.
+        config_dir = Path(os.environ.setdefault("YOLO_CONFIG_DIR", str(APP_ROOT / ".ultralytics")))
+        config_dir.mkdir(parents=True, exist_ok=True)
+        # No usage analytics or downloads from a server that handles medical images.
+        os.environ.setdefault("YOLO_OFFLINE", "true")
         from ultralytics import YOLO
 
         return YOLO(str(path))
@@ -119,3 +124,13 @@ def pneumonia_model():
         return model
 
     return _cached("chest", load)
+
+
+def preload() -> None:
+    """Load every network once, so the first scan after a deploy isn't slowed by loading."""
+    for name, loader in (("retina", retinal_model), ("bone", fracture_model), ("chest", pneumonia_model)):
+        try:
+            loader()
+            LOGGER.info("Loaded %s model", name)
+        except Exception as exc:  # a missing model must not stop the other workflows
+            LOGGER.warning("Could not preload the %s model: %s", name, exc)

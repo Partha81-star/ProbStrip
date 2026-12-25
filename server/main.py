@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -30,7 +32,17 @@ LOGGER = logging.getLogger("probstrip")
 APP_VERSION = "2.0.0"
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Deployments set PROBSTRIP_PRELOAD=1 so models load in the background at startup
+    # while the web client is already being served.
+    if os.getenv("PROBSTRIP_PRELOAD") == "1":
+        threading.Thread(target=models.preload, name="model-preload", daemon=True).start()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="ProbStrip",
     version=APP_VERSION,
     description="AI-assisted medical image screening with uncertainty, for patients and clinicians.",
@@ -46,8 +58,15 @@ async def security_headers(request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
-    if request.url.path.startswith("/api/"):
+    path = request.url.path
+    if path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    elif path.startswith(("/fonts/", "/vendor/")):
+        # Versioned third-party files that rarely change.
+        response.headers.setdefault("Cache-Control", "public, max-age=604800")
+    else:
+        # App code: browsers revalidate with the ETag, so a deploy shows up on the next load.
+        response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
 
