@@ -1,0 +1,20 @@
+{
+  "release": "https://github.com/Partha81-star/ProbStrip/releases/download/onnx-models-v1",
+  "models": {
+    "retina": {
+      "file": "retina.onnx",
+      "bytes": 55161749,
+      "sha256": "c707f387a555ffa722190dfcddb44e90dc70bd4a63ef55d51008dec20cae1f2d"
+    },
+    "chest": {
+      "file": "chest.onnx",
+      "bytes": 6388481,
+      "sha256": "71a90f464eade5882eefabc1117e844af0256caa1513cb34b85f5365cd864c6c"
+    },
+    "bone": {
+      "file": "bone.onnx",
+      "bytes": 44740159,
+      "sha256": "19ee625f721286901d4e44ec9571fd3d6158ec9ce128219febe7d4af77f550a9"
+    }
+  }
+}

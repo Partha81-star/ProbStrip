@@ -45,3 +45,8 @@ evaluation_results/
 .streamlit/secrets.toml
 .ultralytics/
 /.ppt-build/
+
+# Static edition build output, and ONNX models (published as release assets; see tools/onnx_models.json)
+/site/
+/.cache/
+/web/models/
