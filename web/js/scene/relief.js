@@ -102,33 +102,44 @@ export async function createRelief(container, { heightUrl, textureUrl, depth = 0
   controls.maxDistance = 10;
   controls.target.set(0, 0, depth * 0.3);
 
+  // Draw only while something changes: a still relief costs nothing, so it doesn't
+  // compete with the background animation or drain a laptop battery.
   let frame = 0;
   let running = true;
+  function draw() {
+    frame = 0;
+    if (!running) return;
+    const moving = controls.update(); // true while damping is still settling
+    renderer.render(scene, camera);
+    if (moving) requestDraw();
+  }
+  function requestDraw() {
+    if (!frame && running) frame = requestAnimationFrame(draw);
+  }
+  controls.addEventListener("change", requestDraw);
   function resize() {
     const { clientWidth, clientHeight } = container;
     renderer.setSize(clientWidth, clientHeight, false);
     camera.aspect = clientWidth / Math.max(clientHeight, 1);
     camera.updateProjectionMatrix();
+    requestDraw();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   resize();
-  function loop() {
-    if (!running) return;
-    controls.update();
-    renderer.render(scene, camera);
-    frame = requestAnimationFrame(loop);
-  }
-  loop();
 
   return {
-    setDepth(value) { applyDepth(value); },
+    setDepth(value) {
+      applyDepth(value);
+      requestDraw();
+    },
     async setTexture(url) {
       const next = await new TextureLoader().loadAsync(url);
       next.colorSpace = SRGBColorSpace;
       material.map.dispose();
       material.map = next;
       material.needsUpdate = true;
+      requestDraw();
     },
     dispose() {
       running = false;
