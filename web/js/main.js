@@ -180,7 +180,32 @@ $$("[data-role-choice]").forEach((button) => {
 $("#motion-toggle").addEventListener("click", () => setMotion(!state.motionOff));
 window.addEventListener("hashchange", route);
 
+// GitHub Pages can't send the headers that let the on-device engine use several CPU
+// threads, so sw.js adds them. Headers only apply to a page as it loads, so the
+// first visit reloads once, early, before anyone has started using the page.
+function isolate() {
+  const engine = document.querySelector('meta[name="probstrip-engine"]')?.content;
+  if (engine !== "browser" || window.crossOriginIsolated || !window.isSecureContext) return;
+  if (!("serviceWorker" in navigator)) return;
+  const uncontrolled = !navigator.serviceWorker.controller;
+  let touched = false;
+  for (const type of ["pointerdown", "keydown"]) {
+    window.addEventListener(type, () => { touched = true; }, { once: true, capture: true });
+  }
+  navigator.serviceWorker.register("sw.js")
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => {
+      // Already controlled yet not isolated means this browser can't be: don't retry.
+      if (!uncontrolled || touched || performance.now() > 8000) return;
+      if (sessionStorage.getItem("probstrip.isolation-reload")) return;
+      sessionStorage.setItem("probstrip.isolation-reload", "1");
+      location.reload();
+    })
+    .catch(() => {}); // private browsing and some embedded browsers have no service workers
+}
+
 setRole(state.role);
 setMotion(state.motionOff);
 route();
 requestAnimationFrame(() => startScene());
+isolate();
