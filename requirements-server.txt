@@ -1,0 +1,11 @@
+# Runtime dependencies of the web service (server/, clinical/, models/, inference/, data/).
+# The Dockerfile installs CPU-only torch and torchvision first, so ultralytics doesn't pull
+# the much larger CUDA build. The Streamlit app's extra packages are in requirements.txt.
+torch>=2.2,<3
+opencv-python-headless>=4.9,<5
+numpy>=1.26,<3
+reportlab>=4.2,<5
+ultralytics>=8.3,<9
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.9
