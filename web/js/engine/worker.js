@@ -16,7 +16,6 @@ const IMAGING = ["numpy", "opencv-python"];
 
 let pyodidePromise;
 let enginePromise;
-let ortPromise;
 let manifestPromise;
 const loaded = new Set();
 const sessions = new Map();
@@ -106,20 +105,48 @@ async function pdfWriter(py, status) {
   loaded.add("reportlab");
 }
 
-function onnx() {
-  ortPromise ??= import(`${ORT_URL}ort.wasm.min.mjs`)
+// Threads need cross-origin isolation (sw.js provides it on hosts that can't set the
+// headers). Past four, threads mostly add overhead for these models.
+const THREADS = self.crossOriginIsolated ? Math.min(4, Math.ceil((navigator.hardwareConcurrency || 2) / 2)) : 1;
+
+// Two builds of ONNX Runtime: the plain WebAssembly one runs the X-ray models, and
+// the WebGPU one runs the retina model on the graphics chip, several times faster.
+const ORT_BUILDS = { wasm: "ort.wasm.min.mjs", webgpu: "ort.webgpu.min.mjs" };
+const ortPromises = {};
+
+function onnx(build = "wasm") {
+  ortPromises[build] ??= import(`${ORT_URL}${ORT_BUILDS[build]}`)
     .then((module) => {
       const ort = module.default ?? module;
       ort.env.wasm.wasmPaths = ORT_URL;
-      // Threads need cross-origin isolation, which static hosts can't always set.
-      ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+      ort.env.wasm.numThreads = THREADS;
       return ort;
     })
     .catch(() => {
-      ortPromise = undefined;
+      delete ortPromises[build];
       throw new EngineError("The model runtime couldn't be downloaded. Check your connection and try again.", 503);
     });
-  return ortPromise;
+  return ortPromises[build];
+}
+
+// Whether this browser can run models on the graphics chip. Set to false for the
+// rest of the visit if WebGPU fails, so the CPU takes over.
+let gpuPromise;
+function gpuAvailable() {
+  gpuPromise ??= (async () => {
+    try {
+      const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+      // A "fallback" adapter emulates the GPU on the CPU, slower than plain WebAssembly.
+      return Boolean(adapter) && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter);
+    } catch {
+      return false;
+    }
+  })();
+  return gpuPromise;
+}
+function disableGpu(error) {
+  console.warn("WebGPU failed; the retina model will run on the CPU.", error);
+  gpuPromise = Promise.resolve(false);
 }
 
 async function download(url, label, status) {
@@ -180,18 +207,84 @@ async function modelBytes(task, status) {
   return { label, bytes };
 }
 
+// The retina model takes its dropout masks as inputs (tools/export_onnx.py), named
+// like mask3_c256_p0.2: drop each of 256 channels with probability 0.2.
+function maskSpecs(model) {
+  return model.inputNames.filter((name) => name.startsWith("mask")).map((name) => {
+    const [, channels, p] = name.match(/_c(\d+)_p([\d.]+)$/);
+    return { name, channels: Number(channels), p: Number(p) };
+  });
+}
+
+// A fresh set of masks makes each pass a different sample of the network.
+function retinaFeeds(ort, model, input, sample = true) {
+  const feeds = { [model.inputNames[0]]: input };
+  for (const { name, channels, p } of maskSpecs(model)) {
+    const mask = new Float32Array(channels);
+    for (let i = 0; i < channels; i++) mask[i] = !sample ? 1 : Math.random() >= p ? 1 / (1 - p) : 0;
+    feeds[name] = new ort.Tensor("float32", mask, [1, channels, 1, 1]);
+  }
+  return feeds;
+}
+
+// The retina pipeline resizes every image to 256 x 256 (clinical/analysis.resize_scan).
+const RETINA_SHAPE = [1, 1, 256, 256];
+
+async function createSession(task, status) {
+  const { label, bytes } = await modelBytes(task, status);
+  status(`Starting the ${label}.`);
+  const options = { graphOptimizationLevel: "all" };
+  if (task === "retina" && (await gpuAvailable())) {
+    let model;
+    try {
+      const ort = await onnx("webgpu");
+      model = await ort.InferenceSession.create(bytes, { ...options, executionProviders: ["webgpu"] });
+      // The first run compiles the GPU programs; do it now rather than mid-analysis.
+      const input = new ort.Tensor("float32", new Float32Array(RETINA_SHAPE[2] * RETINA_SHAPE[3]), RETINA_SHAPE);
+      await model.run(retinaFeeds(ort, model, input, false));
+      return { ort, model, gpu: true };
+    } catch (error) {
+      disableGpu(error);
+      await model?.release().catch(() => {});
+    }
+  }
+  const ort = await onnx("wasm");
+  return { ort, model: await ort.InferenceSession.create(bytes, { ...options, executionProviders: ["wasm"] }), gpu: false };
+}
+
 function session(task, status) {
   if (!sessions.has(task)) {
-    sessions.set(task, (async () => {
-      const [ort, { label, bytes }] = await Promise.all([onnx(), modelBytes(task, status)]);
-      status(`Starting the ${label}.`);
-      return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
-    })().catch((error) => {
+    sessions.set(task, createSession(task, status).catch((error) => {
       sessions.delete(task);
       throw error;
     }));
   }
   return sessions.get(task);
+}
+
+async function retinaPasses(id, task, input, passes, status) {
+  const [, , height, width] = input.dims;
+  const data = new Float32Array(passes * height * width);
+  for (let attempt = 0; ; attempt++) {
+    const { ort, model, gpu } = await session(task, status);
+    const where = gpu ? " on the graphics chip" : "";
+    try {
+      const tensor = new ort.Tensor("float32", input.data, input.dims);
+      for (let pass = 0; pass < passes; pass++) {
+        if (cancelled.has(id)) throw abortError();
+        status(`Running the vessel model${where}: pass ${pass + 1} of ${passes}.`);
+        const output = await model.run(retinaFeeds(ort, model, tensor));
+        data.set(output[model.outputNames[0]].data, pass * height * width);
+      }
+      return data;
+    } catch (error) {
+      // A GPU that fails mid-run (a lost device, say) hands over to the CPU once.
+      if (!gpu || attempt > 0 || error?.name === "AbortError") throw error;
+      disableGpu(error);
+      sessions.delete(task);
+      await model.release().catch(() => {});
+    }
+  }
 }
 
 const MODALITY_TASK = { retina: "retina", chest: "chest", bone: "bone" };
@@ -214,27 +307,20 @@ async function analyze(id, buffer, modality, options, status) {
     let reply = unwrap(run.advance());
     while (reply.request) {
       const { task, shape, passes } = reply.request;
-      const [ort, model] = await Promise.all([onnx(), session(task, status)]);
+      const { ort, model } = await session(task, status);
       if (cancelled.has(id)) throw abortError();
       const raw = run.input_bytes();
       const bytes = raw.toJs();
       raw.destroy();
-      const input = new ort.Tensor("float32", new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4), shape);
-      const feeds = { [model.inputNames[0]]: input };
+      const input = { data: new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4), dims: shape };
       let data;
       let dims;
       if (task === "retina") {
-        const size = shape[2] * shape[3];
-        data = new Float32Array(passes * size);
-        for (let pass = 0; pass < passes; pass++) {
-          if (cancelled.has(id)) throw abortError();
-          status(`Running the vessel model: pass ${pass + 1} of ${passes}.`);
-          const output = await model.run(feeds);
-          data.set(output[model.outputNames[0]].data, pass * size);
-        }
+        data = await retinaPasses(id, task, input, passes, status);
         dims = [passes, shape[2], shape[3]];
       } else {
         status(task === "bone" ? "Looking for fracture patterns." : "Scoring the chest X-ray.");
+        const feeds = { [model.inputNames[0]]: new ort.Tensor("float32", input.data, shape) };
         const output = (await model.run(feeds))[model.outputNames[0]];
         data = output.data;
         dims = Array.from(output.dims);
