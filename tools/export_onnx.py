@@ -2,10 +2,13 @@
 
     python tools/export_onnx.py            # writes web/models/{retina,chest,bone}.onnx
 
-retina.onnx  StripConv U-Net. Channel dropout stays active (as MC dropout needs) and
-             exports as RandomUniformLike, so every run is one stochastic pass.
-             Input "input" float32 (1, 1, H, W), H and W multiples of 16;
-             output "probability" (1, 1, H, W) after sigmoid.
+retina.onnx  StripConv U-Net for Monte Carlo dropout. Each dropout layer's scaled
+             keep-mask is a model input, so the graph has no random operators and
+             runs entirely on the GPU; the caller draws the masks. Inputs: "input"
+             float32 (N, 1, H, W), H and W multiples of 16, and one mask per layer
+             named "mask<i>_c<channels>_p<drop rate>", float32 (N, channels, 1, 1)
+             holding 0 or 1 / (1 - p). Output "probability" (N, 1, H, W) after
+             sigmoid. A batch of N runs N independent passes.
 chest.onnx   PneumoniaMNIST classifier. Input (1, 1, 28, 28); output probability (1, 1).
 bone.onnx    FracAtlas YOLOv8 with dynamic height and width. Input "images"
              (1, 3, H, W); raw output (1, 4 + classes, N) for clinical/yolo_onnx.py.
@@ -40,39 +43,61 @@ from server import models  # noqa: E402
 RETINAL_SAMPLE = ROOT / "web" / "samples" / "retina-sample.png"
 
 
-class ChannelDropout(nn.Module):
-    """nn.Dropout2d that stays active in eval mode and exports to ONNX."""
+class MaskedDropout(nn.Module):
+    """Channel dropout (nn.Dropout2d in training mode) with its keep-mask supplied from outside."""
 
-    def __init__(self, p: float):
+    def __init__(self, p: float, channels: int):
         super().__init__()
         self.p = float(p)
+        self.channels = channels
+        self.mask = None
 
     def forward(self, x):
-        if self.p <= 0:
-            return x
-        keep = (torch.rand_like(x[:, :, :1, :1]) >= self.p).to(x.dtype)
-        return x * keep / (1.0 - self.p)
+        return x * self.mask
 
 
-class ElementDropout(ChannelDropout):
-    """nn.Dropout that stays active in eval mode and exports to ONNX."""
+class MaskedRetina(nn.Module):
+    """The retinal U-Net with every dropout layer's mask as an extra input."""
 
-    def forward(self, x):
-        if self.p <= 0:
-            return x
-        keep = (torch.rand_like(x) >= self.p).to(x.dtype)
-        return x * keep / (1.0 - self.p)
+    def __init__(self, model: nn.Module, example: torch.Tensor):
+        super().__init__()
+        if any(type(m) is nn.Dropout for m in model.modules()):
+            raise SystemExit("Element-wise dropout isn't supported; masks here are per channel.")
+        # Record the dropout layers in the order they run, with their channel counts.
+        order = []
+        hooks = [m.register_forward_hook(lambda m, inputs, _: order.append((m, inputs[0].shape[1])))
+                 for m in model.modules() if isinstance(m, nn.Dropout2d)]
+        with torch.no_grad():
+            model.eval()(example)
+        for hook in hooks:
+            hook.remove()
+        replacements = {id(m): MaskedDropout(m.p, channels) for m, channels in order}
+        for module in list(model.modules()):
+            for name, child in list(module.named_children()):
+                if id(child) in replacements:
+                    setattr(module, name, replacements[id(child)])
+        self.model = model.eval()
+        self.layers = [replacements[id(m)] for m, _ in order]
+        self.mask_names = [f"mask{i}_c{layer.channels}_p{layer.p:g}" for i, layer in enumerate(self.layers)]
+        # torch.onnx.export restores the wrapper's mode afterwards, recursively, so the
+        # wrapper must be in eval mode too or BatchNorm switches to batch statistics.
+        self.eval()
 
+    def forward(self, x, *masks):
+        for layer, mask in zip(self.layers, masks):
+            layer.mask = mask
+        return torch.sigmoid(self.model(x))
 
-def with_mc_dropout(model: nn.Module, probability: float | None = None) -> nn.Module:
-    """Replace dropout layers; probability=None keeps each layer's own p."""
-    for module in list(model.modules()):
-        for name, child in list(module.named_children()):
-            if isinstance(child, nn.Dropout2d):
-                setattr(module, name, ChannelDropout(child.p if probability is None else probability))
-            elif isinstance(child, nn.Dropout):
-                setattr(module, name, ElementDropout(child.p if probability is None else probability))
-    return model.eval()
+    def masks(self, batch: int, rng: np.random.Generator | None = None) -> list[np.ndarray]:
+        """Random masks as the browser draws them; with rng=None, all ones (dropout off)."""
+        out = []
+        for layer in self.layers:
+            if rng is None:
+                out.append(np.ones((batch, layer.channels, 1, 1), np.float32))
+            else:
+                keep = rng.random((batch, layer.channels, 1, 1)) >= layer.p
+                out.append((keep / (1.0 - layer.p)).astype(np.float32))
+        return out
 
 
 class Sigmoid(nn.Module):
@@ -84,11 +109,10 @@ class Sigmoid(nn.Module):
         return torch.sigmoid(self.model(x))
 
 
-def _export(module: nn.Module, example: torch.Tensor, path: Path, output: str, dynamic: bool):
-    axes = {"input": {2: "height", 3: "width"}, output: {2: "height", 3: "width"}} if dynamic else None
+def _export(module: nn.Module, example: torch.Tensor, path: Path, output: str):
     torch.onnx.export(
         module, (example,), str(path), input_names=["input"], output_names=[output],
-        dynamic_axes=axes, opset_version=17, do_constant_folding=True, dynamo=False,
+        opset_version=17, do_constant_folding=True, dynamo=False,
     )
     onnx.checker.check_model(str(path))
 
@@ -101,27 +125,47 @@ def export_retina(out: Path) -> None:
     rgb = cv2.cvtColor(cv2.imread(str(RETINAL_SAMPLE)), cv2.COLOR_BGR2RGB)
     model_input = prepare_retinal(rgb)["model_input"]
     example = torch.from_numpy(model_input)
-
-    # 1. The architecture converts exactly: with dropout off, ONNX matches PyTorch eval.
-    with tempfile.TemporaryDirectory() as tmp:
-        plain = Path(tmp) / "retina-plain.onnx"
-        deterministic = Sigmoid(with_mc_dropout(_fresh_retina(), probability=0.0)).eval()
-        _export(deterministic, example, plain, "probability", dynamic=True)
-        with torch.no_grad():
-            expected = deterministic(example).numpy()
-        got = _session(plain).run(None, {"input": model_input})[0]
-        diff = float(np.abs(expected - got).max())
-        print(f"retina   deterministic max |torch - onnx| = {diff:.2e}")
-        assert diff < 1e-4, "retina export does not match PyTorch"
-
-    # 2. The shipped model keeps dropout random; its MC statistics match PyTorch's.
+    masked = MaskedRetina(_fresh_retina(), example)
     path = out / "retina.onnx"
-    _export(Sigmoid(with_mc_dropout(_fresh_retina())), example, path, "probability", dynamic=True)
+    names = ["input", *masked.mask_names]
+    axes = {name: {0: "batch"} for name in masked.mask_names}
+    axes["input"] = {0: "batch", 2: "height", 3: "width"}
+    axes["probability"] = {0: "batch", 2: "height", 3: "width"}
+    torch.onnx.export(
+        masked, (example, *map(torch.from_numpy, masked.masks(1))), str(path), input_names=names,
+        output_names=["probability"], dynamic_axes=axes, opset_version=17, do_constant_folding=True, dynamo=False,
+    )
+    onnx.checker.check_model(str(path))
     ops = {node.op_type for node in onnx.load(str(path)).graph.node}
-    assert "RandomUniformLike" in ops, "dropout was folded away during export"
+    assert not ops & {"RandomUniform", "RandomUniformLike", "RandomNormal", "RandomNormalLike"}, ops
     session = _session(path)
+
+    def run(batch_input, masks):
+        return session.run(None, {"input": batch_input, **dict(zip(masked.mask_names, masks))})[0]
+
+    # 1. With dropout off, ONNX matches the PyTorch model in eval mode.
+    with torch.no_grad():
+        expected = torch.sigmoid(_fresh_retina()(example)).numpy()
+    diff = float(np.abs(expected - run(model_input, masked.masks(1))).max())
+    print(f"retina   dropout off: max |torch - onnx| = {diff:.2e}")
+    assert diff < 1e-4, "retina export does not match PyTorch"
+
+    # 2. The same masks give the same output, and a batch equals separate runs.
+    rng = np.random.default_rng(0)
+    batch = np.repeat(model_input, 3, axis=0)
+    masks = masked.masks(3, rng)
+    with torch.no_grad():
+        expected = masked(torch.from_numpy(batch), *map(torch.from_numpy, masks)).numpy()
+    got = run(batch, masks)
+    singles = np.concatenate([run(model_input, [m[i : i + 1] for m in masks]) for i in range(3)])
+    torch_diff = float(np.abs(expected - got).max())
+    batch_diff = float(np.abs(got - singles).max())
+    print(f"retina   same masks: max |torch - onnx| = {torch_diff:.2e}; batch of 3 vs single runs = {batch_diff:.2e}")
+    assert torch_diff < 1e-4 and batch_diff < 1e-4, "masked passes don't match PyTorch"
+
+    # 3. Masks drawn as the browser draws them give PyTorch's MC dropout statistics.
     passes = 40
-    onnx_stack = np.concatenate([session.run(None, {"input": model_input})[0] for _ in range(passes)])
+    onnx_stack = np.concatenate([run(model_input, masked.masks(1, rng)) for _ in range(passes)])
     onnx_mean, onnx_var = summarize_passes(onnx_stack.reshape(passes, *model_input.shape[-2:]))
     torch.manual_seed(0)
     torch_mean, torch_var = summarize_passes(torch_mc_passes(models.retinal_model(), model_input, passes))
@@ -146,7 +190,7 @@ def export_chest(out: Path) -> None:
     path = out / "chest.onnx"
     module = Sigmoid(models.pneumonia_model()).eval()
     example = torch.rand(1, 1, 28, 28)
-    _export(module, example, path, "probability", dynamic=False)
+    _export(module, example, path, "probability")
     session = _session(path)
     rng = np.random.default_rng(0)
     worst = 0.0
