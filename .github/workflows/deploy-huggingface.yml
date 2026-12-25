@@ -1,0 +1,50 @@
+name: Deploy to Hugging Face Spaces
+
+# Runs only when started by hand, or on pushes to main once the
+# HF_TOKEN secret and HF_SPACE variable are set (see DEPLOYMENT.md).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-huggingface
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_SPACE: ${{ vars.HF_SPACE }}
+    steps:
+      - name: Skip when the Space isn't configured
+        if: env.HF_TOKEN == '' || env.HF_SPACE == ''
+        run: echo "Set the HF_TOKEN secret and HF_SPACE variable to enable deploys."
+
+      - uses: actions/checkout@v4
+        if: env.HF_TOKEN != '' && env.HF_SPACE != ''
+
+      - name: Upload to the Space
+        if: env.HF_TOKEN != '' && env.HF_SPACE != ''
+        shell: python
+        run: |
+          import os, subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "huggingface_hub>=0.24"], check=True)
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          space = os.environ["HF_SPACE"]
+          sha = os.environ["GITHUB_SHA"][:7]
+          api.create_repo(space, repo_type="space", space_sdk="docker", exist_ok=True)
+          # The Space builds the Dockerfile; model weights are fetched during that build.
+          api.upload_folder(
+              repo_id=space, repo_type="space", folder_path=".",
+              ignore_patterns=[".git/*", ".github/*", "output/*", "docs/*", "test_results/*",
+                               "tests/*", "training/*", "checkpoints/*", "README.md"],
+              commit_message=f"Deploy {sha}",
+          )
+          api.upload_file(
+              path_or_fileobj="deploy/huggingface/README.md", path_in_repo="README.md",
+              repo_id=space, repo_type="space", commit_message=f"Space card for {sha}",
+          )
