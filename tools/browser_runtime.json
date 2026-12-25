@@ -1,5 +1,5 @@
 {
-  "release": "https://github.com/Partha81-star/ProbStrip/releases/download/browser-runtime-v1",
+  "release": "https://github.com/Partha81-star/ProbStrip/releases/download/browser-runtime-v2",
   "pyodide": "314.0.8",
   "onnxruntime-web": "1.31.1",
   "reportlab": "4.5.1",
@@ -81,6 +81,24 @@
       "to": "vendor/onnxruntime/",
       "bytes": 14848852,
       "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    },
+    {
+      "file": "ort.webgpu.min.mjs",
+      "to": "vendor/onnxruntime/",
+      "bytes": 70742,
+      "sha256": "329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379"
+    },
+    {
+      "file": "ort-wasm-simd-threaded.asyncify.mjs",
+      "to": "vendor/onnxruntime/",
+      "bytes": 53457,
+      "sha256": "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302"
+    },
+    {
+      "file": "ort-wasm-simd-threaded.asyncify.wasm",
+      "to": "vendor/onnxruntime/",
+      "bytes": 28747738,
+      "sha256": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec"
     },
     {
       "file": "reportlab-4.5.1-py3-none-any.whl",

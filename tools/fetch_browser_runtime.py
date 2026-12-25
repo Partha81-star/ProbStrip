@@ -35,7 +35,12 @@ ORT_URL = f"https://cdn.jsdelivr.net/npm/onnxruntime-web@{ORT_VERSION}/dist/"
 PYODIDE_CORE = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]
 # What web/js/engine/worker.js loads: imaging packages, then the PDF writer's.
 PYODIDE_PACKAGES = ["numpy", "opencv-python", "micropip", "pillow", "charset-normalizer"]
-ORT_FILES = ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"]
+ORT_FILES = [
+    # The plain WebAssembly build runs the chest and bone models.
+    "ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm",
+    # The WebGPU build runs the retina model on the graphics chip when the browser can.
+    "ort.webgpu.min.mjs", "ort-wasm-simd-threaded.asyncify.mjs", "ort-wasm-simd-threaded.asyncify.wasm",
+]
 LICENSES = [
     (f"https://raw.githubusercontent.com/pyodide/pyodide/{PYODIDE_VERSION}/LICENSE", "LICENSE-pyodide.txt", "vendor/pyodide/"),
     (f"https://raw.githubusercontent.com/microsoft/onnxruntime/v{ORT_VERSION}/LICENSE", "LICENSE-onnxruntime.txt", "vendor/onnxruntime/"),
@@ -79,7 +84,7 @@ def reportlab_wheel() -> tuple[str, str, str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--release", default="browser-runtime-v1", help="release tag to pin (default: browser-runtime-v1)")
+    parser.add_argument("--release", default="browser-runtime-v2", help="release tag to pin (default: browser-runtime-v2)")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
 
