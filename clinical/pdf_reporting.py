@@ -269,6 +269,42 @@ def _quality_table(checks, styles, general=False):
     return table
 
 
+def _clinician_section(payload, styles):
+    """Signed clinician review, when one has been recorded for the report."""
+    review = payload.get("clinician_review") or {}
+    if review.get("status") != "reviewed":
+        # Unsigned patient reports stay free of clinician-facing content.
+        return []
+    rows = [
+        ["Reviewed by", _safe(review.get("reviewer") or "Clinician")],
+        ["Reviewed at", _safe(review.get("reviewed_at"))],
+    ]
+    for label, key in (
+        ("Clinical impression", "impression"),
+        ("Recommended next step", "recommendation"),
+        ("Note", "note"),
+    ):
+        if review.get(key):
+            rows.append([label, Paragraph(_safe(review[key]), styles["BodySmall"])])
+    table = Table(rows, colWidths=[42 * mm, 128 * mm])
+    table.setStyle(
+        TableStyle(
+            [
+                ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("TEXTCOLOR", (0, 0), (0, -1), MUTED),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.3, LINE),
+                ("BOX", (0, 0), (-1, -1), 0.8, TEAL),
+                ("BACKGROUND", (0, 0), (-1, -1), PALE_TEAL),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    return [KeepTogether([Paragraph("Clinician review", styles["Section"]), table])]
+
+
 def retinal_report_as_pdf(payload, original_image=None, result_image=None):
     styles = _styles()
     measures = payload["vessel_measures"]
@@ -346,6 +382,7 @@ def retinal_report_as_pdf(payload, original_image=None, result_image=None):
         )
         story.append(KeepTogether([Paragraph("Images", styles["Section"]), image_table]))
 
+    story.extend(_clinician_section(payload, styles))
     story.extend([
         Spacer(1, 3 * mm),
         _notice(payload["safety_notice"], styles),
@@ -388,6 +425,7 @@ def general_report_as_pdf(payload, original_image=None, result_image=None):
         )
         images.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("FONTNAME", (0, 1), (-1, 1), "Helvetica-Bold"), ("FONTSIZE", (0, 1), (-1, 1), 8)]))
         story.append(KeepTogether([Paragraph("Images", styles["Section"]), images]))
+    story.extend(_clinician_section(payload, styles))
     story.extend([
         Spacer(1, 3 * mm),
         _notice(payload["safety_notice"], styles),

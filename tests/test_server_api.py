@@ -202,6 +202,39 @@ def test_calculator_endpoints(client):
     assert unknown.status_code == 404
 
 
+def test_pdf_includes_clinician_sign_off(client):
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    body = _post(client, _png(_skin_image()), "skin").json()
+    payload = {
+        **body["payload"],
+        "clinician_review": {
+            "status": "reviewed",
+            "reviewer": "Dr Asha Rao",
+            "impression": "Benign naevus",
+            "recommendation": "Routine skin check in 12 months",
+            "reviewed_at": "2026-12-25T10:00:00Z",
+        },
+    }
+    response = client.post("/api/report/pdf", json={"kind": "general", "payload": payload})
+    text = "".join(page.extract_text() for page in PdfReader(BytesIO(response.content)).pages)
+
+    assert "Dr Asha Rao" in text
+    assert "Routine skin check" in text
+
+
+def test_web_client_is_served_with_deep_link_fallback(client):
+    home = client.get("/")
+    deep = client.get("/reports")
+    script = client.get("/js/main.js")
+
+    assert home.status_code == 200 and "ProbStrip" in home.text
+    assert deep.status_code == 200 and '<main id="main"' in deep.text
+    assert script.status_code == 200
+
+
 def test_unknown_api_route_returns_json_404(client):
     response = client.get("/api/does-not-exist")
 
