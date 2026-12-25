@@ -40,11 +40,11 @@ What the build does:
 clone, and storing them in Git LFS would spend LFS bandwidth on every build.
 Instead they are assets of two GitHub releases:
 
-- [`onnx-models-v1`](https://github.com/Partha81-star/ProbStrip/releases/tag/onnx-models-v1)
+- [`onnx-models-v2`](https://github.com/Partha81-star/ProbStrip/releases/tag/onnx-models-v2)
   holds the three ONNX models (106 MB), pinned in `tools/onnx_models.json`.
-- [`browser-runtime-v1`](https://github.com/Partha81-star/ProbStrip/releases/tag/browser-runtime-v1)
-  holds Pyodide 314.0.8, ONNX Runtime Web 1.31.1, and ReportLab 4.5.1 (17 files),
-  pinned in `tools/browser_runtime.json`.
+- [`browser-runtime-v2`](https://github.com/Partha81-star/ProbStrip/releases/tag/browser-runtime-v2)
+  holds Pyodide 314.0.8, ONNX Runtime Web 1.31.1 (its WebAssembly and WebGPU
+  builds), and ReportLab 4.5.1 (20 files), pinned in `tools/browser_runtime.json`.
 
 Each pin records a file's size and SHA-256, and the build refuses a file that
 doesn't match.
@@ -60,7 +60,7 @@ After retraining a model:
    ```bash
    python tools/build_static.py --pin-models
    ```
-3. Upload `web/models/*.onnx` to a new release, for example `onnx-models-v2`.
+3. Upload `web/models/*.onnx` to a new release, for example `onnx-models-v3`.
 4. Point `release` in `tools/onnx_models.json` at the new release.
 5. Commit and push.
 
@@ -71,19 +71,44 @@ To upgrade the runtime:
    against the SHA-256 published in Pyodide's lock file or on PyPI, and
    rewrites `tools/browser_runtime.json`.
    ```bash
-   python tools/fetch_browser_runtime.py --release browser-runtime-v2
+   python tools/fetch_browser_runtime.py --release browser-runtime-v3
    ```
 3. Upload the files with the `gh release create` command it prints.
 4. Build, test the site in a browser, then commit and push.
 
 **What visitors download.** The first visit downloads about 1 MB of app code
-and fonts. The first analysis downloads the runtime from the site: Pyodide,
-NumPy, OpenCV, and ONNX Runtime, about 25 MB compressed. The first PDF adds 2 MB
-for ReportLab. The first analysis also downloads that workflow's model: 55 MB for retina, 45 MB for bone, and 6 MB for chest. The
-browser keeps all of these, so later visits start in a few seconds. Skin, blood,
-and breast use classical image analysis and need no model. On a laptop, a chest
-or bone X-ray takes about 3 seconds. The retinal map takes 15–30 seconds,
-because it runs the network 10 times to measure uncertainty.
+and fonts. Opening the scan page starts downloading the runtime: Pyodide, NumPy,
+OpenCV, and ONNX Runtime, about 25 MB compressed. Choosing a workflow starts
+downloading its model while the visitor finds their image: 55 MB for retina,
+45 MB for bone, and 6 MB for chest. When retina runs on the graphics chip, the
+WebGPU build of ONNX Runtime adds 7 MB. The first PDF adds 2 MB for ReportLab.
+The browser keeps all of these, so later visits start in a few seconds. Skin,
+blood, and breast use classical image analysis and need no model.
+
+**Speed.** The retinal map runs the network 10 times, each with a different
+dropout mask, to measure uncertainty. The exported model takes those masks as
+inputs instead of drawing random numbers itself, so every layer can run on the
+GPU. Where the browser supports WebGPU (current Chrome, Edge, and Safari), the
+retina model runs on the graphics chip, and falls back to the CPU if WebGPU
+fails. The X-ray models use the CPU, so their results match the server's
+exactly. On a mid-range laptop:
+
+| Workflow | Graphics chip | CPU only |
+| --- | --- | --- |
+| Retina, 10 passes | about 3 s | 5–7 s |
+| Chest or bone X-ray | under 1 s | under 1 s |
+
+The CPU path uses up to four threads, which browsers allow only on
+"cross-origin isolated" pages. GitHub Pages can't send the two headers that
+turn this on, so `web/sw.js`, a service worker that caches nothing, adds them
+to the site's own responses. Headers apply to a page as it loads, so a first
+visit reloads once, early, before the visitor has interacted with the page.
+Browsers without service workers, including private windows in some, use one
+thread.
+
+The background animation holds still during an analysis, leaving the graphics
+chip and CPU to the model. On a computer without graphics acceleration it
+draws one still frame.
 
 ## Server edition
 
