@@ -604,3 +604,6 @@ details.advanced[open] summary { margin-bottom: 14px; }
   .case-layout { grid-template-columns: 1fr; }
   .sheet { box-shadow: none; border: 0; padding: 0; }
 }
+
+/* What the on-device engine is doing: downloads, model passes, report writing. */
+.engine-status { margin-top: 12px; font-size: var(--fs-s); color: var(--text-dim); max-width: 52ch; }

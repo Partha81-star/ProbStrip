@@ -67,8 +67,9 @@ async function sampleFile(kind) {
 export async function render({ main, params, app }) {
   const clinician = app.role === "clinician";
   app.setTitle(clinician ? "New scan" : "Scan an image");
-  const modalities = await app.api.modalities();
+  const [modalities, engine] = await Promise.all([app.api.modalities(), app.api.engine()]);
   const byId = Object.fromEntries(modalities.map((m) => [m.id, m]));
+  const onDevice = engine === "browser";
   const state = {
     modality: byId[params[0]] ? params[0] : null,
     file: null,
@@ -76,6 +77,7 @@ export async function render({ main, params, app }) {
     sampleNote: null,
     busy: false,
     controller: null,
+    prepared: new Set(),
   };
 
   mount(main, html`
@@ -139,6 +141,9 @@ export async function render({ main, params, app }) {
             <button type="button" class="btn btn-ghost" id="cancel-btn" hidden>Cancel</button>
           </div>
           <ol class="progress-steps" id="progress" hidden>${STAGES.map((s) => html`<li>${s}</li>`)}</ol>
+          <p class="engine-status" id="engine-status" role="status" aria-live="polite" ${onDevice ? "" : "hidden"}>
+            Analysis runs on this device. Your image isn't uploaded.
+          </p>
         </section>
       </div>
     </div>
@@ -169,6 +174,27 @@ export async function render({ main, params, app }) {
 
   function updateReady() {
     analyzeBtn.disabled = state.busy || !state.modality || !state.file || !consent.checked;
+    prepare();
+  }
+
+  function setStatus(text) {
+    const status = $("#engine-status", main);
+    if (status) status.textContent = text;
+  }
+
+  // On-device analysis downloads the engine and the workflow's model once. Start
+  // when someone has chosen both a workflow and an image, so it's ready sooner.
+  function prepare() {
+    const id = state.modality;
+    if (!onDevice || !id || !state.file || state.prepared.has(id)) return;
+    state.prepared.add(id);
+    // Download progress shows even mid-analysis: the analysis waits on the same download.
+    app.api.prepare(id, setStatus)
+      .then(() => { if (!state.busy) setStatus("Ready. Analysis runs on this device. Your image isn't uploaded."); })
+      .catch((error) => {
+        state.prepared.delete(id);
+        if (!state.busy) setStatus(error.message);
+      });
   }
 
   function selectModality(id) {
@@ -270,9 +296,16 @@ export async function render({ main, params, app }) {
     $("#cancel-btn", main).hidden = false;
     $("#viewer", main).classList.add("scanning");
     showProgress(0);
-    const timers = [setTimeout(() => showProgress(1), 900), setTimeout(() => showProgress(2), 4200)];
+    // The server can't report progress, so its steps advance on a timer;
+    // the on-device engine says what it's doing.
+    const timers = onDevice ? [] : [setTimeout(() => showProgress(1), 900), setTimeout(() => showProgress(2), 4200)];
+    const onStatus = (text) => {
+      setStatus(text);
+      if (/^(Running|Scoring|Looking)/.test(text)) showProgress(1);
+      else if (/^Writing/.test(text)) showProgress(2);
+    };
     try {
-      const result = await app.api.analyze(state.file, state.modality, settingsValues(), state.controller.signal);
+      const result = await app.api.analyze(state.file, state.modality, settingsValues(), state.controller.signal, onStatus);
       showProgress(3);
       const record = { ...result, source_note: state.sampleNote, review: null };
       await app.store.save(record);
@@ -282,6 +315,7 @@ export async function render({ main, params, app }) {
       if (error.name === "AbortError") toast("Analysis cancelled.");
       else toast(error.message, "error", 7000);
       showProgress(-1);
+      if (onDevice) setStatus("Analysis runs on this device. Your image isn't uploaded.");
     } finally {
       timers.forEach(clearTimeout);
       state.busy = false;
