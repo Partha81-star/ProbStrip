@@ -30,7 +30,8 @@ wheels/
 .coverage
 htmlcov/
 evaluation_results/
-/output/pdf/
+# Local documents (reports, papers, presentations) stay out of the repo
+/output/
 /outputs/
 /outputs_real_dataset/
 /test_results/*_ground_truth.png
