@@ -1,4 +1,17 @@
-"""Run one screening workflow and shape the result for the web client."""
+"""Run one screening workflow and shape the result for the web client.
+
+``analyze_steps`` is a generator that yields a request whenever a neural network has
+to run, and receives the answer back. The server answers with PyTorch (``analyze``);
+the in-browser engine answers the same requests with ONNX Runtime, so both share
+every other step. Requests:
+
+- ``{"task": "retina", "input": float32 (1, 1, H, W), "passes": n}``
+  -> float32 (n, H, W) sigmoid probabilities from MC-dropout passes
+- ``{"task": "chest", "input": float32 (1, 1, 28, 28)}`` -> pneumonia probability
+- ``{"task": "bone", "image": uint8 RGB}`` -> list of fracture detections
+
+This module imports no PyTorch, so it also runs under Pyodide.
+"""
 
 from __future__ import annotations
 
@@ -12,15 +25,14 @@ import numpy as np
 from clinical.blood_cell_detection import detect_blood_cells
 from clinical.breast_ultrasound import detect_breast_ultrasound
 from clinical.care_guidance import guidance_for
-from clinical.chest_detection import detect_pneumonia
-from clinical.fracture_detection import detect_fractures
+from clinical.chest_detection import pneumonia_finding, pneumonia_input
+from clinical.fracture_detection import fracture_report
 from clinical.general_reporting import make_general_report_payload
 from clinical.modalities import analyze_general_image
 from clinical.patient_explanation import explain_model_result
 from clinical.reporting import make_case_id, make_report_payload
-from clinical.retinal_pipeline import retinal_finding, run_retinal_analysis
+from clinical.retinal_pipeline import finish_retinal, prepare_retinal, retinal_finding
 from clinical.skin_detection import detect_skin_lesion
-from server import models
 from server.catalog import CATALOG_BY_ID
 from server.imaging import decode_image, resize_for_review, to_data_url
 
@@ -110,14 +122,20 @@ def priority_for(finding: dict, quality_status: str) -> dict:
     return {"rank": rank, "label": label}
 
 
-def _retinal(rgb, options) -> dict:
-    case = run_retinal_analysis(
-        rgb,
-        models.retinal_model(),
-        mc_samples=options["mc_samples"],
+def _retinal(rgb, options):
+    prepared = prepare_retinal(rgb)
+    passes = None
+    if prepared["model_input"] is not None:
+        passes = yield {
+            "task": "retina",
+            "input": prepared["model_input"],
+            "passes": int(options["mc_samples"]),
+        }
+    case = finish_retinal(
+        prepared,
+        passes,
         decision_threshold=options["decision_threshold"],
         uncertainty_threshold=options["uncertainty_threshold"],
-        device=models.DEVICE,
     )
     finding = retinal_finding(case)
     images = {"original": to_data_url(case["display"], fmt="png")}
@@ -145,7 +163,7 @@ def _retinal(rgb, options) -> dict:
     }
 
 
-def _general(rgb, modality, options) -> dict:
+def _general(rgb, modality, options):
     original = resize_for_review(rgb)
     base = analyze_general_image(
         original,
@@ -158,10 +176,12 @@ def _general(rgb, modality, options) -> dict:
     extra = {}
     modality_id = modality["id"]
     if modality_id == "bone":
-        detected = detect_fractures(original, models.fracture_model())
+        detections = yield {"task": "bone", "image": original}
+        detected = fracture_report(original, detections)
         overlay = detected["overlay"]
     elif modality_id == "chest":
-        detected = detect_pneumonia(original, models.pneumonia_model())
+        probability = yield {"task": "chest", "input": pneumonia_input(original)}
+        detected = pneumonia_finding(probability)
     elif modality_id == "breast":
         detected = detect_breast_ultrasound(original)
         overlay = detected["overlay"]
@@ -194,7 +214,24 @@ def _general(rgb, modality, options) -> dict:
     }
 
 
+def drive(steps, answer):
+    """Run an ``analyze_steps`` generator, answering each model request with ``answer``."""
+    try:
+        request = next(steps)
+        while True:
+            request = steps.send(answer(request))
+    except StopIteration as finished:
+        return finished.value
+
+
 def analyze(image_bytes: bytes, modality_id: str, options: dict | None = None) -> dict:
+    """Run a workflow on the server, answering model requests with PyTorch."""
+    from server import models
+
+    return drive(analyze_steps(image_bytes, modality_id, options), models.answer)
+
+
+def analyze_steps(image_bytes: bytes, modality_id: str, options: dict | None = None):
     modality = CATALOG_BY_ID.get(modality_id)
     if modality is None:
         raise ValueError(f"Unknown imaging type '{modality_id}'.")
@@ -213,7 +250,7 @@ def analyze(image_bytes: bytes, modality_id: str, options: dict | None = None) -
     case_id = make_case_id()
 
     if modality_id == "retina":
-        result = _retinal(rgb, options)
+        result = yield from _retinal(rgb, options)
         case = result.pop("case")
         payload = make_report_payload(
             case_id,
@@ -231,7 +268,7 @@ def analyze(image_bytes: bytes, modality_id: str, options: dict | None = None) -
         )
         result["outcome"] = case["outcome"]
     else:
-        result = _general(rgb, modality, options)
+        result = yield from _general(rgb, modality, options)
         payload = None
 
     finding = result["finding"]

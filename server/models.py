@@ -134,3 +134,21 @@ def preload() -> None:
             LOGGER.info("Loaded %s model", name)
         except Exception as exc:  # a missing model must not stop the other workflows
             LOGGER.warning("Could not preload the %s model: %s", name, exc)
+
+
+def answer(request: dict):
+    """Answer a model request from ``server.pipeline.analyze_steps`` with PyTorch."""
+    task = request["task"]
+    if task == "retina":
+        from clinical.retinal_pipeline import torch_mc_passes
+
+        return torch_mc_passes(retinal_model(), request["input"], request["passes"], DEVICE)
+    if task == "chest":
+        with torch.no_grad():
+            logit = pneumonia_model()(torch.from_numpy(request["input"]))
+        return float(torch.sigmoid(logit.squeeze()).item())
+    if task == "bone":
+        from clinical.fracture_detection import fracture_detections
+
+        return fracture_detections(request["image"], fracture_model())
+    raise ValueError(f"Unknown model task '{task}'.")
