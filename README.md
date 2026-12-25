@@ -1,6 +1,7 @@
 # ProbStrip
 
-**Live app (legacy Streamlit version):** [Open ProbStrip](https://prob-strip.streamlit.app/)
+**Live app:** [partha81-star.github.io/ProbStrip](https://partha81-star.github.io/ProbStrip/).
+It runs entirely in your browser, and images are never uploaded.
 
 ProbStrip is a medical-image screening web app for patients and clinicians. It
 runs six imaging workflows and shows where the software is unsure:
@@ -25,7 +26,10 @@ Around the scans:
 - **Viewer:** findings overlay, before/after compare, uncertainty map, and a 3D
   relief view of the scan; the home page shows a live 3D retinal vessel tree.
 
-Case history stays in the browser (IndexedDB); the server keeps no images.
+Case history stays in the browser (IndexedDB). The live app runs the same
+Python code and models in the browser: Pyodide runs the Python, and ONNX Runtime
+Web runs the networks. With the optional FastAPI server, the server analyses
+images but keeps none of them.
 
 ## Model scope
 
@@ -52,6 +56,9 @@ uvicorn server.main:app --port 8765
 Open <http://127.0.0.1:8765>. API documentation is at `/api/docs`. The web
 client in `web/` is plain JavaScript modules with no build step.
 
+To try the in-browser edition instead, run `python tools/build_static.py` and
+then `python -m http.server --directory site`.
+
 The previous Streamlit interface still runs with `streamlit run app.py`.
 
 The default retinal checkpoint is `checkpoints/latest_model.pth`. The fracture
@@ -73,7 +80,7 @@ that service. The Streamlit app reads the same key from
 ## Camera
 
 The scan page can take a photo with the device camera. Camera access requires
-HTTPS outside `localhost`; Hugging Face Spaces and Cloud Run both serve HTTPS.
+HTTPS outside `localhost`; GitHub Pages and Cloud Run both serve HTTPS.
 The legacy Streamlit app also has a WebRTC live retinal preview.
 
 ## Test
@@ -105,29 +112,37 @@ pipeline using PneumoniaMNIST. Provenance and measured test performance are in
 
 ## Deploy
 
-The web app ships as one Docker image (`Dockerfile`). [DEPLOYMENT.md](DEPLOYMENT.md)
-covers Hugging Face Spaces (free, recommended) and Google Cloud Run.
+The live app is the static edition. `tools/build_static.py` builds it, and
+every push to `main` deploys it to GitHub Pages. The server edition ships as one
+Docker image (`Dockerfile`) for Google Cloud Run or similar hosts.
+[DEPLOYMENT.md](DEPLOYMENT.md) covers both.
 
 The [Review-II presentation](docs/presentations/strip-CNN-medical-predictability-TCA46-Review-II.pptx)
 adds Progress & Technical Understanding and Analysis & Findings after slide 9
 of the supplied TCA46 deck. All original slides remain unchanged.
 
-Images are processed in memory and are not intentionally saved by the app. Do
-not upload identifiable medical images to a public demonstration deployment.
+The static edition never uploads images. The server edition processes them in
+memory and doesn't save them. Don't use identifiable medical images with a
+public demonstration deployment.
 
 ## Project structure
 
 ```text
 server/main.py                      FastAPI app: API routes and the web client
-server/pipeline.py                  Runs a scan and shapes the report
+server/pipeline.py                  Runs a scan and shapes the report (server and browser)
+server/browser_engine.py            Entry points for the in-browser engine (Pyodide)
 server/catalog.py                   What each workflow detects, its data, and limits
 web/                                Browser client (pages, 3D scenes, styles, fonts)
+web/js/engine/                      In-browser engine: Pyodide and ONNX Runtime Web in a worker
+tools/build_static.py               Builds the static edition into site/
+tools/export_onnx.py                Exports the networks to ONNX and checks them against PyTorch
 clinical/symptom_checker.py         Symptom triage and red flags
 clinical/risk_calculators.py        BMI, FINDRISC, NEWS2, CURB-65, qSOFA, CHA2DS2-VA, eGFR
 clinical/care_guidance.py           Next steps and questions per workflow
 clinical/retinal_pipeline.py        Retinal analysis without the Streamlit UI
 clinical/chest_detection.py         Pneumonia classifier inference
 clinical/fracture_detection.py      Fracture detector inference and overlays
+clinical/yolo_onnx.py               YOLOv8 pre- and post-processing for the ONNX model
 clinical/pdf_reporting.py           Patient PDF generation
 models/                             Segmentation and classifier architectures
 training/                           Reproducible offline training utilities
