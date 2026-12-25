@@ -1,0 +1,110 @@
+{
+  "release": "https://github.com/Partha81-star/ProbStrip/releases/download/browser-runtime-v1",
+  "pyodide": "314.0.8",
+  "onnxruntime-web": "1.31.1",
+  "reportlab": "4.5.1",
+  "files": [
+    {
+      "file": "pyodide.mjs",
+      "to": "vendor/pyodide/",
+      "bytes": 17758,
+      "sha256": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70"
+    },
+    {
+      "file": "pyodide.asm.mjs",
+      "to": "vendor/pyodide/",
+      "bytes": 1250259,
+      "sha256": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972"
+    },
+    {
+      "file": "pyodide.asm.wasm",
+      "to": "vendor/pyodide/",
+      "bytes": 9597892,
+      "sha256": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329"
+    },
+    {
+      "file": "python_stdlib.zip",
+      "to": "vendor/pyodide/",
+      "bytes": 2545550,
+      "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
+    },
+    {
+      "file": "pyodide-lock.json",
+      "to": "vendor/pyodide/",
+      "bytes": 119077,
+      "sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010"
+    },
+    {
+      "file": "numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "to": "vendor/pyodide/",
+      "bytes": 2960568,
+      "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf"
+    },
+    {
+      "file": "opencv_python-4.11.0.86-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "to": "vendor/pyodide/",
+      "bytes": 10675764,
+      "sha256": "469a8ba6758ec4e0bce12436da977a1db3a953e320927c3f55ca6233a5d20acf"
+    },
+    {
+      "file": "micropip-0.11.1-py3-none-any.whl",
+      "to": "vendor/pyodide/",
+      "bytes": 115486,
+      "sha256": "e2d52886594fd4cd0d0847110a1c34ae0134d3a970eb4496d3b5eb31ee2d8af6"
+    },
+    {
+      "file": "pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "to": "vendor/pyodide/",
+      "bytes": 1037806,
+      "sha256": "e29838b7a756e4ee0f27a9cfa9a387ee0dfa2e9dd44be2dd595130b9f9d93ac3"
+    },
+    {
+      "file": "charset_normalizer-3.4.7-py3-none-any.whl",
+      "to": "vendor/pyodide/",
+      "bytes": 61958,
+      "sha256": "9e437ef92fa51f06eedeb1ef092c0a887bd24fe0d40b1e900191117ce1653121"
+    },
+    {
+      "file": "ort.wasm.min.mjs",
+      "to": "vendor/onnxruntime/",
+      "bytes": 53725,
+      "sha256": "c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234"
+    },
+    {
+      "file": "ort-wasm-simd-threaded.mjs",
+      "to": "vendor/onnxruntime/",
+      "bytes": 24738,
+      "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
+    },
+    {
+      "file": "ort-wasm-simd-threaded.wasm",
+      "to": "vendor/onnxruntime/",
+      "bytes": 14848852,
+      "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    },
+    {
+      "file": "reportlab-4.5.1-py3-none-any.whl",
+      "to": "py/",
+      "bytes": 1957812,
+      "sha256": "06fce8cb56c83307cfa4909cdf4e6a2ddbb44e5d6ef4d2edca896d7e9769f091"
+    },
+    {
+      "file": "LICENSE-pyodide.txt",
+      "to": "vendor/pyodide/",
+      "bytes": 16725,
+      "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+    },
+    {
+      "file": "LICENSE-onnxruntime.txt",
+      "to": "vendor/onnxruntime/",
+      "bytes": 1073,
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+    },
+    {
+      "file": "ThirdPartyNotices-onnxruntime.txt",
+      "to": "vendor/onnxruntime/",
+      "bytes": 338088,
+      "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
+    }
+  ]
+}
